@@ -1,0 +1,711 @@
+% Self-contained Overleaf document. Compiler: pdfLaTeX.
+% Two-column course-paper layout. No external .bib file is required.
+\documentclass[11pt,letterpaper,twocolumn]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{mathptmx}
+\usepackage[top=0.8in,bottom=0.8in,left=0.9in,right=0.9in]{geometry}
+\usepackage{array,booktabs,tabularx,amsmath}
+\usepackage{float,needspace}
+\usepackage[authoryear,round]{natbib}
+\usepackage[hidelinks]{hyperref}
+\urlstyle{same}
+\setlength{\columnsep}{0.25in}
+\setlength{\parindent}{1em}
+\setlength{\parskip}{0pt}
+\setlength{\tabcolsep}{3pt}
+\renewcommand{\arraystretch}{1.12}
+\setlength{\textfloatsep}{10pt plus 2pt minus 2pt}
+\setlength{\floatsep}{8pt plus 2pt minus 2pt}
+\setlength{\dbltextfloatsep}{12pt plus 2pt minus 2pt}
+\setlength{\emergencystretch}{2em}
+
+\makeatletter
+\setlength{\@fptop}{0pt}
+\setlength{\@fpsep}{12pt}
+\setlength{\@fpbot}{0pt plus 1fil}
+\setlength{\@dblfptop}{0pt}
+\setlength{\@dblfpsep}{12pt}
+\setlength{\@dblfpbot}{0pt plus 1fil}
+\makeatother
+
+\raggedbottom
+\clubpenalty=10000
+\widowpenalty=10000
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\title{A Cross-Genre Evaluation of Lightweight Truecasing for Informal English}
+\author{Selina Yao \and Jessie Zhang \and Adrian Berkmans}
+\date{}
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Truecasing must distinguish names, sentence openings, abbreviations, and expressive capitals after case information is removed. We study token-level restoration across five genres of UD English EWT, comparing three baselines and logistic regression models with lexical, context, and character features. On the official test split, adding characters raises four-class macro-F1 from 0.5175 to 0.5823 and unseen-word exact accuracy from 59.38\% to 68.16\%. Development diagnostics locate both the benefit and its cost: noninitial proper-noun errors decrease, while unnecessary capitalization of ordinary nouns and adjectives increases. At equal training budgets, matching the target genre helps three genres consistently but reverses for answers; recurring time markers and business abbreviations account for part of email's source advantage. Dev-only parameter and CRF comparisons further show that higher exact accuracy need not mean higher macro-F1. Mixed-case reconstruction remains a major limitation. The study provides evidence about when local spelling features help and which linguistic distinctions they still miss.
+
+\end{abstract}
+
+\section{Introduction}
+Lowercasing removes distinctions among ordinary words, names, abbreviations, and expressive capitals. For example, restoring ``i visited new york on monday'' requires capitalizing the pronoun, place name, and weekday while leaving other words lowercase. Familiar forms can be learned from training data, but ambiguous words require context and unseen forms require generalization. Informal text is especially challenging because capitalization may express emphasis or follow inconsistent conventions.
+
+We investigate restoration of the \emph{observed corpus form}, rather than correction to a single edited-English standard. This distinction matters: a conventional spelling can disagree with the original text and therefore count as a restoration error. Our experiments use the Universal Dependencies (UD) English Web Treebank (EWT), a dataset of English web text covering answers, email, newsgroup, reviews, and weblog. We use its original capitalization as supervision and evaluate how well models recover it from lowercased input.
+
+Three research questions organize the study:
+\begin{itemize}
+\setlength{\itemsep}{1pt}
+\item \textbf{RQ1: Context.} Do neighboring words improve on current-word, position, and length features?
+\item \textbf{RQ2: Character evidence.} Do character features improve overall and unseen-word restoration, and which feature families contribute?
+\item \textbf{RQ3: Training source.} How does training-source choice affect each target genre, including when supervised training quantities are equal?
+\end{itemize}
+
+Our contribution is a controlled empirical comparison of local feature representations and training sources. We implement a common preprocessing, feature extraction, reconstruction, and evaluation pipeline, using three nested logistic regression models to compare added information under fixed training settings. The resulting evidence addresses three practical questions: how much context and spelling help unseen words, whether both character families are needed, and when matching the target genre is beneficial. We also run an established Moses pipeline on the same supplied train/dev data rather than ranking our scores against incompatible published numbers. The linguistic analysis connects the model comparisons to names, ordinary words, abbreviations, and document conventions.
+
+\section{Related Work}
+\citet{lita2003} treat truecasing as lexical ambiguity resolution, including sentence-initial ambiguity. \citet{chelba2004} investigate maximum-entropy capitalization and domain adaptation. These studies motivate our lexical baseline and training-source comparisons. Our setting focuses on five informal web genres under a shared scorer.
+
+\citet{wang2006} use conditional random fields and bilingual evidence for machine translation. Our independent token classifier instead uses lowercase neighboring words without label transitions. \citet{susanto2016} predict capitalization at the character level, which can represent internal capitals directly. Our character fragments are input features for a token classifier, so a separate decoder must recover the final surface form. \citet{grishina2020} compare truecasing methods on noisy German conversational text and analyze casing categories. \citet{sunkara2020} investigate pretrained models for joint punctuation and truecasing in medical ASR. These provide concrete directions for extending our local classifier. Following the downstream caution raised by \citet{mayhew2019}, our claims concern intrinsic restoration, not demonstrated improvements in NER or POS tagging.
+
+Published results provide context rather than an EWT leaderboard. For example, \citet{susanto2016} report best F1 values of 92.43\% on English WSJ and 93.79\% on Reuters, using about 1.9M and 3.1M training words, respectively, and discarding all-uppercase news headlines. Those corpora, training quantities, and scoring populations differ from ours, and their reported F1 is not explicitly our fixed four-class macro average. Subtracting our 0.5823 from those scores would not measure a valid performance gap. We instead execute the Moses pipeline on the same EWT train/dev population (Section~\ref{sec:moses}). A matched EWT evaluation of a character-output or pretrained model would be needed to quantify the remaining gap to such approaches.
+
+\section{Data and Task}
+We use the UD English EWT snapshot identified by its bundled README as version 2.18 \citep{udewt,silveira2014}, covering answers (Yahoo Answers), email, newsgroup, reviews, and weblog. Table~\ref{tab:data} reports exact document, sentence, and token counts for the official partitions.
+
+\paragraph{Official splits and boundaries.}
+We preserve the three official files without redistribution. Their names share the prefix \texttt{en\_ewt-ud-}, followed by \texttt{train.conllu}, \texttt{dev.conllu}, or \texttt{test.conllu}. CoNLL-U sentence blocks supply gold boundaries; the system does not predict sentence splits. Document IDs group sentences and are checked for overlap across partitions. Training-source restrictions apply only within the official train partition.
+
+\begin{table}[t]
+\centering\footnotesize
+\caption{Official EWT partitions after integer-token CoNLL-U parsing. All includes uncased tokens; scored counts case-bearing tokens.}
+\label{tab:data}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrrrr@{}}
+\toprule
+Split & Docs & Sentences & All & Scored\\
+\midrule
+Train & 540 & 12,544 & 204,578 & 176,883\\
+Dev & 318 & 2,001 & 25,148 & 21,668\\
+Test & 316 & 2,077 & 25,094 & 21,430\\
+\midrule
+Total & 1,174 & 16,622 & 254,820 & 219,981\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+The original CoNLL-U FORM is the reference and \texttt{FORM.lower()} is the input. We preserve gold tokenization and sentence boundaries, retain integer-ID tokens, and skip multiword ranges and empty nodes. Gold POS and dependency annotations are not model inputs; UPOS is used only to define the post-hoc diagnostic subsets in Section~\ref{sec:linguistic-errors}. Uncased tokens remain available as context but are excluded from supervised targets and primary scores. Corpus excerpts retain CC BY-SA 4.0 terms.
+
+Our four labels are lowercase, initial uppercase, all uppercase, and mixed case. Initial uppercase means that the first cased character is capital and later cased characters are lowercase. A one-letter capital such as \textit{I} belongs to initial uppercase; a token without case-bearing characters is uncased. These definitions make the categories mutually exclusive and fix the evaluation protocol before comparing systems.
+
+\section{Methods}
+\subsection{Token classification and reconstruction}
+Figure~\ref{fig:pipeline} separates feature extraction, category prediction, and surface reconstruction. This separation is important because predicting \emph{mixed case} does not identify arbitrary internal capital positions.
+
+\begin{figure}[t]
+\centering
+\fbox{\begin{minipage}{0.91\columnwidth}
+\centering\small
+\textbf{Lowercase tokens and sentence boundaries}\\
+\texttt{i visited new york on monday .}\\[3pt]
+$\downarrow$\\
+\textbf{Features for the target \texttt{monday}}\\
+A: word, position, length\\
+B: A plus neighbors \texttt{on} and \texttt{.}\\
+C: B plus affixes and character n-grams\\[3pt]
+$\downarrow$\\
+\textbf{Four-class token prediction}\\
+Illustration: initial uppercase\\[3pt]
+$\downarrow$\\
+\textbf{Surface reconstruction: \texttt{Monday}}\\[3pt]
+$\downarrow$\\
+\textbf{Compare with the original form}\\
+Exact accuracy and four-class macro-F1
+\end{minipage}}
+\caption{System pipeline. The example illustrates decoding, not an additional experiment. Character features support a token-level decision.}
+\label{fig:pipeline}
+\end{figure}
+
+Lowercase prediction returns the input. Initial-uppercase prediction capitalizes its first cased character, and all-uppercase prediction uppercases it. For mixed case, all three classifiers use the most frequent mixed-case training form of the lowercase token, breaking ties lexicographically. An unseen form falls back to lowercase. Thus even a correct raw mixed-case decision may fail to reconstruct the correct spelling. Every learned mapping and decoder entry comes from the declared training partition.
+
+\subsection{Baselines and nested representations}
+We evaluate three baselines. \textbf{All lowercase} is also the global most-frequent-label predictor: lowercase supplies 147,330 of the 176,883 supervised training targets (83.29\%). \textbf{Sentence initial} capitalizes the first cased character of the sentence's first token; it does not skip an uncased first token. \textbf{Most frequent form} chooses the most common original training spelling of each lowercase word, breaking ties lexicographically and falling back to lowercase. Unlike the constant majority-label predictor, this word-specific baseline can return capitals and has no sentence-initial override.
+
+Table~\ref{tab:features} defines the nested logistic regression representations. Comparing A with B tests neighboring tokens; comparing B with C tests spelling fragments. Complete lowercase neighbors, including punctuation, are used as inputs.
+
+\begin{table}[t]
+\centering\small
+\caption{Nested feature representations.}
+\label{tab:features}
+\begin{tabularx}{\columnwidth}{@{}p{0.13\columnwidth}Y@{}}
+\toprule
+\textbf{Model} & \textbf{Feature representation}\\
+\midrule
+A & Current word, sentence-initial indicator, and token length divided by 20.\\
+B & A plus previous and next lowercase words, with sentence-boundary markers.\\
+C & B plus prefixes/suffixes of lengths 1--4 and boundary-marked binary character 2--4 grams.\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Concrete example.}
+For \texttt{monday} in \texttt{i visited new york on monday .}, A sees word identity, position, and length; B adds \texttt{on} and the period; C adds fragments such as \texttt{mon}, \texttt{day}, and \texttt{ond}. The output remains one casing category for the whole token.
+
+\texttt{DictVectorizer} is fitted only on training rows. Prefixes and suffixes are categorical; the binary character n-gram group has unit L2 norm within each token. Given features $\phi_i$ and four labels $\mathcal K$, the classifier estimates
+\begin{equation}
+p_\theta(k\mid\phi_i)=
+\frac{\exp(\boldsymbol\beta_k^{\mathsf T}\phi_i+b_k)}
+{\sum_{j\in\mathcal K}\exp(\boldsymbol\beta_j^{\mathsf T}\phi_i+b_j)}.
+\end{equation}
+It predicts $\hat k_i=\operatorname*{arg\,max}_{k\in\mathcal K}p_\theta(k\mid\phi_i)$ and reconstructs $\hat w_i=D(x_i,\hat k_i)$. Neighboring predicted labels do not enter the classifier.
+
+We use scikit-learn for vectorization and the logistic regression estimator. Our project-specific components define the corpus conversion, casing labels, feature extraction, surface reconstruction, and evaluation protocol. All A/B/C variants use SAGA logistic regression with regularization parameter \texttt{C=1}, \texttt{max\_iter=500}, \texttt{tol=0.001}, and \texttt{random\_state=42}, retaining default regularization and intercept behavior. The estimator's parameter \texttt{C} is distinct from our feature-set name C. The logistic regression models use no class weighting, gold POS, or pretraining. We use \emph{lightweight} to describe sparse local features and a linear classifier; we do not claim a measured speed or memory advantage.
+
+\subsection{Sequence-model follow-up}
+We also implement a linear-chain CRF through \texttt{python-crfsuite} 0.9.12 \citep{crfsuite}. It uses the same local observations as C and the same train-only surface decoder, with learned transitions between output labels. Each gold sentence supplies a chain of its case-bearing tokens. Uncased tokens have no output label but remain in the original neighboring-word input features. L-BFGS uses L1 coefficient 0, L2 coefficient 1, all label transitions, and a 2,000-iteration cap; training stops at iteration 228. This is one fixed CRF configuration, not an optimized CRF benchmark.
+
+The original test study evaluated the baselines and A/B/C logistic regression models. The CRF completes the sequence-model direction in the proposal as a later dev-only experiment; the original test-evaluated systems remain fixed.
+
+\section{Experimental Design}
+\subsection{Metrics and evaluation populations}
+Exact-form accuracy measures complete token reconstruction. Let $N$ count gold case-bearing tokens. We compute
+\begin{equation}
+\operatorname{ExactAcc}=\frac{1}{N}\sum_{i=1}^{N}\mathbf{1}[\hat w_i=w_i].
+\end{equation}
+The primary metric gives equal weight to four casing classes:
+\begin{equation}
+\operatorname{MacroF1}=\frac{1}{4}\sum_{k\in\mathcal K}
+\frac{2\operatorname{TP}_k}{2\operatorname{TP}_k+\operatorname{FP}_k+\operatorname{FN}_k}.
+\end{equation}
+Zero denominators contribute zero F1. Classes of the \emph{reconstructed forms}, rather than raw classifier decisions, define TP/FP/FN. Exact accuracy breaks exact macro-F1 ties. This protocol includes decoder failures in the final system score.
+
+We additionally report per-class scores, accuracy restricted to gold tokens requiring capitalization, and unseen-word accuracy. In the overall and external comparisons, an unseen word has a lowercase form absent from full training, and systems share the same evaluation subset. Appendix~\ref{app:implementation} distinguishes the vocabulary conventions used in earlier restricted-condition reports.
+
+\subsection{Training conditions and split discipline}\label{sec:split-discipline}
+All-genre training uses the full training set. For each target genre, in-genre-only training uses its own training portion, while held-out training uses the other four training genres. Restricted conditions fit separate B and C models for each target. The original conditions differ in training size; their performance differences cannot by themselves isolate a genre effect.
+
+\paragraph{Original evaluation.}
+C was selected on dev before the original test evaluation. Frozen train-only models were then evaluated on test, without fitting on train plus dev. These test scores evaluate the original selected systems.
+
+\paragraph{Exploratory follow-ups.}
+The character-family, equal-budget, Moses, regularization, CRF, and linguistic diagnostic studies were conducted after the original test evaluation and use train/dev only. They explain the observed behavior and assess alternative configurations without supplying a new held-out test result.
+
+\paragraph{Uncertainty.}
+For C--B and C--affix dev differences, we use 5,000 paired document-bootstrap replicates, sampling within genre (seed 20261205). Both systems receive the same sampled documents. These intervals concern evaluation-document variation for fixed fitted models; the equal-budget SDs instead describe variation across training subsamples. Appendix~\ref{app:implementation} gives recovery and verification details.
+
+\section{Development Comparisons}
+\subsection{Context and character families}
+Original dev macro-F1 increases from 0.4892 for A to 0.5245 for B and 0.5688 for C (Appendix~\ref{app:additional}). To examine which character family contributes, we fit B plus affixes and B plus n-grams using the same parameters, feature normalization, and reconstruction policy. Frozen B/C dev scores were reproduced.
+
+\begin{table}[H]
+\centering\footnotesize
+\caption{Dev character-family comparison. Exact and Unseen denote exact-form accuracy on the common full and unseen populations.}
+\label{tab:families}
+\begin{tabularx}{\columnwidth}{@{}Yrrr@{}}
+\toprule
+System & Exact & Macro-F1 & Unseen\\
+\midrule
+B: context & 91.43\% & 0.5245 & 62.19\%\\
+B + affixes & 92.26\% & 0.5682 & 69.87\%\\
+B + n-grams & \textbf{92.33\%} & 0.5474 & \textbf{69.99\%}\\
+C: both families & 92.26\% & \textbf{0.5688} & 69.93\%\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Table~\ref{tab:families} shows that affixes nearly match full C: macro-F1 differs by 0.0006 and exact recovery by one dev token. The paired document analysis in Table~\ref{tab:bootstrap} distinguishes this small difference from the larger C--B improvement.
+
+\begin{table}[H]
+\centering\small
+\caption{Retrospective dev macro-F1 differences and genre-stratified paired document-bootstrap 95\% intervals (5,000 replicates; 318 documents). Positive differences favor C.}
+\label{tab:bootstrap}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrr@{}}
+\toprule
+Comparison & Difference & 95\% interval\\
+\midrule
+C $-$ B & 0.0442 & [0.0199, 0.0737]\\
+C $-$ (B + affixes) & 0.0006 & [$-$0.0029, 0.0037]\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+The C--B interval is positive, while the C--affix interval crosses zero. Exact-accuracy intervals show the same distinction: C--B is 0.83 percentage points [0.50, 1.17], versus C--affix [$-$0.061, 0.069]. Thus the dev evidence supports adding character features to B, but does not resolve an advantage of combining both families over affixes alone.
+
+N-grams alone recover 14 more exact dev tokens than C but have lower macro-F1. Their all-uppercase F1 is 0.4408 versus C's 0.4708; mixed-case F1 is 0 versus 0.0541, with support 66. A small gain in total correct tokens can therefore coexist with worse recovery across casing classes. Selecting the n-gram variant solely for accuracy would change the declared primary objective. These overlapping feature families do not establish which substring caused an individual prediction.
+
+\subsection{Regularization and sequence modeling}
+We compare logistic regression's regularization parameter $C_{\mathrm{LR}}\in\{0.1,1,10\}$ for the full C feature set, retaining the solver seed, tolerance, inputs, and decoder. All fits converge within 333 iterations under a common 2,000-iteration cap. The $C_{\mathrm{LR}}=1$ run reproduces the original C dev predictions exactly.
+
+\begin{table}[H]
+\centering\footnotesize
+\caption{Retrospective dev configuration comparison. LR uses C's observations; Unseen uses the common 1,563-token subset. The CRF configuration is defined in Methods.}
+\label{tab:model-checks}
+\begin{tabularx}{\columnwidth}{@{}Yrrr@{}}
+\toprule
+Configuration & Exact & Macro-F1 & Unseen\\
+\midrule
+LR, $C_{\mathrm{LR}}=0.1$ & 91.90\% & 0.5383 & 68.59\%\\
+LR, $C_{\mathrm{LR}}=1$ & 92.26\% & 0.5688 & 69.93\%\\
+LR, $C_{\mathrm{LR}}=10$ & 91.93\% & 0.5570 & 70.38\%\\
+CRF, fixed & 92.50\% & 0.5602 & 72.55\%\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The original regularization setting has the highest macro-F1 in this grid (Table~\ref{tab:model-checks}). Increasing $C_{\mathrm{LR}}$ to 10 slightly improves unseen-word accuracy but lowers macro-F1, so the choice depends on the declared objective.
+
+The CRF reaches 92.50\% exact accuracy and 72.55\% unseen accuracy, versus 92.26\% and 69.93\% for LR C, but its macro-F1 is lower (0.5602 versus 0.5688). Its all-uppercase F1 is 0.4211 versus 0.4708 for LR C. The CRF's gains are concentrated in exact and unseen-word recovery, while LR C retains the higher primary score.
+
+\subsection{External Moses comparison}\label{sec:moses}
+We executed the unmodified Moses support-tools scripts \citep{mosestruecaser}. The pipeline was fixed before scoring: default \texttt{train-truecaser} on original EWT train, ASR-mode truecasing for lowercase input, and official detruecasing to restore sentence-initial capitals. There are no pretrained weights or dev-based option searches. The raw natural-case output is diagnostic because its convention differs from observed sentence-initial casing.
+
+\begin{table*}[t]
+\centering\small
+\caption{Matched-data external comparison on 21,668 case-bearing dev tokens and the same 1,563-token unseen subset. These are dev scores, not replacements for the original test results.}
+\label{tab:moses}
+\begin{tabular}{lrrr}
+\toprule
+System & Exact accuracy & Macro-F1 & Unseen exact accuracy\\
+\midrule
+Most frequent form & 86.00\% & 0.4554 & 53.10\%\\
+B: context & 91.43\% & 0.5245 & 62.19\%\\
+Moses ASR + detruecase & 91.18\% & 0.5228 & 58.99\%\\
+C: context + characters & \textbf{92.26\%} & \textbf{0.5688} & \textbf{69.93\%}\\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+Table~\ref{tab:moses} uses the same supplied training corpus, tokenization, sentence boundaries, and scorer. Native estimation policies still differ: Moses ignores sentence-initial frequency evidence and retains its punctuation and tie policies. Reversible markup/factor escaping and token-count checks preserve alignment.
+
+C exceeds the complete Moses pipeline by 0.0459 macro-F1, 1.08 percentage points exact accuracy, and 10.94 points unseen accuracy. B is close to Moses on macro-F1, while Moses has higher capitalization-required accuracy than B (65.94\% versus 64.95\%). Raw Moses scores 85.88\% exact accuracy and 0.4439 macro-F1 before detruecasing. On the shared dev population, C outperforms this Moses pipeline. Character-output and pretrained systems provide the next comparison targets.
+
+\section{Final Test Results}
+\subsection{Overall and unseen-word recovery}
+Table~\ref{tab:test} reports the six original all-genre systems. C reaches 0.5823 macro-F1 and 91.50\% exact accuracy on 21,430 case-bearing tokens, improving over B by 0.0648 macro-F1 and 1.23 accuracy points. Its macro-F1 gain over most frequent form is 0.0919.
+
+\begin{table}[t]
+\centering\small
+\caption{Official test results. Cap. accuracy is exact accuracy on the 4,233 gold tokens requiring capitalization.}
+\label{tab:test}
+\begin{tabularx}{\columnwidth}{@{}Yrrr@{}}
+\toprule
+System & Exact & Macro-F1 & Cap.\\
+\midrule
+All lowercase & 80.25\% & 0.2226 & 0.00\%\\
+Sentence initial & 86.26\% & 0.3695 & 37.33\%\\
+Most frequent form & 85.73\% & 0.4905 & 38.46\%\\
+A: lexical & 89.72\% & 0.4990 & 59.15\%\\
+B: context & 90.27\% & 0.5175 & 63.29\%\\
+C: context + chars & \textbf{91.50\%} & \textbf{0.5823} & \textbf{71.65\%}\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The all-lowercase (most-frequent-label) baseline already reaches 80.25\% accuracy, so high accuracy alone is insufficient evidence of useful capitalization recovery. C's 71.65\% capitalization-required accuracy addresses a different population: only gold tokens requiring capitals. Sentence initial and most frequent form also reverse their ranking between accuracy and macro-F1, reinforcing the need to state the primary metric.
+
+\begin{table}[t]
+\centering\small
+\caption{Test performance on the same 1,652 case-bearing tokens whose lowercase forms are unseen in full training.}
+\label{tab:unseen}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrr@{}}
+\toprule
+Model & Exact accuracy & Macro-F1\\
+\midrule
+A: lexical & 56.30\% & 0.2485\\
+B: context & 59.38\% & 0.2858\\
+C: context + characters & \textbf{68.16\%} & \textbf{0.4178}\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+On the common unseen subset (Table~\ref{tab:unseen}), C improves exact accuracy over B by 8.78 points. Because the word identities are absent from training, this result is consistent with benefits from shared spelling features beyond lexical memorization. It does not identify the causal contribution of a particular affix or n-gram to an individual decision.
+
+\subsection{Which casing categories remain difficult?}
+\begin{table}[t]
+\centering\footnotesize
+\caption{C test scores by reconstructed casing class. P and R denote precision and recall.}
+\label{tab:classes}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrrrr@{}}
+\toprule
+Class & Support & P & R & F1\\
+\midrule
+Lowercase & 17,197 & 0.9379 & 0.9638 & 0.9507\\
+Initial upper & 3,739 & 0.8110 & 0.7676 & 0.7887\\
+All upper & 438 & 0.7512 & 0.3653 & 0.4916\\
+Mixed case & 56 & 0.6000 & 0.0536 & 0.0984\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+Table~\ref{tab:classes} qualifies the overall result. Recovery is much stronger for lowercase and initial-uppercase tokens than for all-uppercase or mixed-case tokens. Mixed-case recall is only 0.0536, corresponding to three of 56 gold mixed-case tokens reconstructed into that category. The 91.50\% overall accuracy must therefore not be interpreted as uniformly reliable restoration across classes.
+
+Rare-class support and the restricted decoder both limit what can be concluded. The observed low mixed-case score is a system limitation; it does not isolate how much comes from class prediction versus surface reconstruction. A character-level output model could represent internal capitals directly, whereas adding character input features alone does not remove this decoder constraint.
+
+\section{Genre Transfer}
+\subsection{Original training-source conditions}
+Table~\ref{tab:genre} compares C on identical target test tokens under three training conditions. All-genre C exceeds held-out C on four targets; weblog has the largest decline, from 0.6723 to 0.5526. Reviews reverses direction: held-out C reaches 0.4696 versus 0.4664 with all-genre training.
+
+\begin{table}[t]
+\centering\small
+\caption{C test macro-F1. All uses full train, In uses target-only train, and Held-out uses the other four genres. Training quantities differ.}
+\label{tab:genre}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrrr@{}}
+\toprule
+Target & All & In & Held-out\\
+\midrule
+answers & 0.5651 & 0.5312 & 0.5392\\
+email & 0.5744 & 0.5699 & 0.4922\\
+newsgroup & 0.6082 & 0.5490 & 0.5571\\
+reviews & 0.4664 & 0.4449 & 0.4696\\
+weblog & 0.6723 & 0.6527 & 0.5526\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+Target-only C is below held-out C on answers, newsgroup, and reviews, but above it on email and weblog. Since training quantity and lexical coverage differ, these observations do not isolate genre matching. Held-out C exceeds held-out B on all five test targets (Appendix~\ref{app:additional}), although held-out Reviews dev slightly favored B. On all-genre Reviews test, C also has higher macro-F1 but lower exact accuracy than B. These exceptions limit any blanket claim that characters or target-genre exposure always help.
+
+\subsection{Equal-budget development follow-up}
+To control supervised quantity, we fit 50 C models: five targets, two source conditions, and five sampling seeds (11, 22, 33, 44, 55). Each samples 20,000 case-bearing training anchors without replacement from target-only or pooled other-four-genre data. Parameters and solver seed 42 remain fixed. Original lowercase neighbors and sentence boundaries are preserved, but only sampled anchors supply supervised labels, vectorizer rows, and mixed-case dictionary entries. Target dev sets remain fixed.
+
+\begin{table}[H]
+\centering\footnotesize
+\caption{Equal-budget C dev macro-F1: mean $\pm$ sample SD over five training subsamples, each with 20,000 supervised tokens. SD measures training-subsample variability on fixed dev sets, not an evaluation confidence interval.}
+\label{tab:matched}
+\begin{tabular}{lcc}
+\toprule
+Target & In genre & Other four genres\\
+\midrule
+answers & $0.4359\pm0.0126$ & $0.4591\pm0.0272$\\
+email & $0.5820\pm0.0177$ & $0.4464\pm0.0282$\\
+newsgroup & $0.5237\pm0.0075$ & $0.4652\pm0.0075$\\
+reviews & $0.4380\pm0.0063$ & $0.4362\pm0.0044$\\
+weblog & $0.6032\pm0.0041$ & $0.5302\pm0.0370$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:matched} gives a target-dependent pattern. Email, newsgroup, and weblog favor in-genre macro-F1 in every repetition. Answers favors the pooled other genres in all five. Reviews has a small mean gap of 0.0018, one reversal, and paired-gap SD of 0.0082. The reviews result is therefore better described as little separation under this design than as a meaningful same-genre advantage.
+
+The directional differences persist at equal supervised count. To investigate the remaining differences, we reconstructed all 50 historical anchor selections, verified their selection hashes and label counts, and combined coverage measurements with the saved per-class scores. Unseen rate is the fraction of case-bearing target-dev tokens absent from the sampled anchors' lowercase vocabulary; it does not count neighbor-only context exposure. Table~\ref{tab:genre-diagnostic} summarizes coverage and all-uppercase F1 across those samples; label-distribution diagnostics are reported in Appendix~\ref{app:source-diagnostics}.
+
+\begin{table}[H]
+\centering\footnotesize
+\caption{Equal-budget source diagnostics. Each cell gives in-genre / other-genres means. Unseen is a percentage of case-bearing dev tokens.}
+\label{tab:genre-diagnostic}
+\begin{tabularx}{\columnwidth}{@{}Yrr@{}}
+\toprule
+Target & Unseen (\%) & All-uppercase F1\\
+\midrule
+answers & 14.00 / 16.75 & .081 / .172\\
+email & 16.57 / 21.41 & .578 / .138\\
+newsgroup & 21.56 / 23.28 & .442 / .231\\
+reviews & 12.22 / 18.02 & .032 / .027\\
+weblog & 17.26 / 22.25 & .635 / .441\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+In-genre vocabulary coverage is better on all five targets, yet it does not always yield higher macro-F1. Answers is the clearest counterexample: despite a lower unseen rate and closer overall label proportions, in-genre training loses to the other genres. The other-genre models improve initial-uppercase F1 from 0.670 to 0.694 and all-uppercase F1 from 0.081 to 0.172, while mixed-case F1 falls from 0.047 to 0.025. Their training anchors also contain more all-uppercase targets (2.02\% versus 0.97\%). These observations locate the gain in specific classes and suggest a label-availability explanation, but do not isolate its cause.
+
+Email, newsgroup, and weblog combine better in-genre coverage with higher all-uppercase F1. Reviews, however, gains coverage without much macro-F1 separation. Mixed-case F1 is zero in both source conditions for reviews, newsgroup, and weblog. The class-level breakdown therefore matters as much as the overall source ranking.
+
+\subsection{What makes email different?}
+To examine email's all-uppercase gap, we recreate its ten historical equal-budget fits and reproduce their recorded overall and per-class scores. Email's uppercase targets include timestamps and business abbreviations, not only expressive capitals. AM and PM account for 18 of its 87 all-uppercase dev tokens. Across the five fits, in-genre models recover 17.4 of these on average, versus 5.0 for other-genre models (Table~\ref{tab:email-language}). The remaining uppercase forms also improve, from 2.6 to 20.2 correct on average. ENA, for example, is recovered in all five occurrences by every in-genre model and by none of the other-genre models.
+
+\begin{table}[H]
+\centering\footnotesize
+\caption{Email's equal-budget uppercase recovery: mean numbers of exact matches across five fits. Denominators are fixed target-dev token counts.}
+\label{tab:email-language}
+\begin{tabularx}{\columnwidth}{@{}Yrr@{}}
+\toprule
+Training source & AM/PM (18) & Other upper (69)\\
+\midrule
+In genre & 17.4 & 20.2\\
+Other genres & 5.0 & 2.6\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+This pattern connects transfer to repeated discourse conventions and domain vocabulary. Time markers account for part, but not all, of the source advantage. It does not show that email capitalization is generally easy: under all-genre C, 33 of 34 mixed-case email tokens are wrong. These include all 17 attachment-like filenames and all eight forms containing an @ sign. Internal capitals in \texttt{CrudeStocks.pdf} or an email address carry different information from an acronym such as ENA, and the dictionary decoder handles them poorly.
+
+\section{Development Error Analysis}\label{sec:linguistic-errors}
+\subsection{Linguistic populations}
+We compute exact-form error rates over the complete dev subsets in Table~\ref{tab:linguistic-errors}. Corpus UPOS tags identify proper-noun and ordinary noun/adjective populations only for this analysis; no gold POS information enters model fitting or prediction. \emph{Sentence-first} means the first case-bearing token, including after uncased punctuation. Subsets overlap, so their error counts cannot be added.
+
+\begin{table}[H]
+\centering\footnotesize
+\caption{All-genre dev exact-form error rates by observable linguistic population. Lower NOUN/ADJ means gold-lowercase, noninitial tokens with those UPOS tags.}
+\label{tab:linguistic-errors}
+\begin{tabularx}{\columnwidth}{@{}Yrrr@{}}
+\toprule
+Population & Tokens & B error & C error\\
+\midrule
+Sentence-first cased & 1,979 & 16.02\% & 15.66\%\\
+Noninitial PROPN & 1,595 & 52.29\% & 38.75\%\\
+Lower NOUN/ADJ & 5,166 & 1.63\% & 3.04\%\\
+All uppercase & 304 & 75.00\% & 64.14\%\\
+Mixed case & 66 & 100.00\% & 96.97\%\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Across all 1,867 PROPN-tagged tokens, B makes 870 exact-form errors (46.60\%) and C makes 650 (34.82\%). After excluding the 272 sentence-first PROPN tokens, 1,595 remain: B makes 834 errors (52.29\%) and C makes 618 (38.75\%). Thus 216 of the 220 net fewer PROPN errors occur away from sentence openings. In contrast, errors on ordinary lowercase nouns and adjectives rise from 84 to 157 (1.63\% to 3.04\%). Character patterns that help recognize names can also encourage unnecessary capitals on common words.
+
+Sentence openings remain difficult: C misses 310 of 1,979 first case-bearing tokens. Position does not uniquely determine the reference form in informal text. For example, both systems return \textit{Depends} for the sentence \emph{depends where u are going}, while the observed gold form is lowercase. Uppercase and mixed-case error rates remain much higher than the sentence-opening error rate, consistent with the different demands of emphasis, abbreviations, and internal spelling.
+
+\subsection{Repairs, regressions, and contextual examples}
+On all-genre dev, C repairs 360 B errors and introduces 180, reducing exact errors from 1,857 to 1,677. Held-out predictions pooled across five targets contain 417 repairs and 203 new errors, reducing errors from 2,081 to 1,867. Relative to B, all-genre C has 313 fewer undercapitalization flags and 112 more overcapitalization flags; unseen-word errors fall from 591 to 470. Appendix~\ref{app:errors} reports the counts. The flags overlap and should not be summed as mutually exclusive causes.
+
+Three selected cases explain distinct limitations:
+\begin{itemize}
+\setlength{\itemsep}{1pt}
+\item \textbf{Observed-reference ambiguity.} In ``Canon sx40 or canon s100,'' C returns Canon at the second mention while gold is canon. This is a restoration error even though conventional brand spelling may favor a capital.
+\item \textbf{Expressive capitals.} Both B and C miss AMAZING. Its emphasis may be difficult to infer once original capitalization is removed.
+\item \textbf{Class prediction versus spelling.} For NiMo, C predicts initial uppercase and returns Nimo. This is already a category error. Independently, the dictionary decoder cannot generate arbitrary unseen internal capitals.
+\end{itemize}
+
+The eight team-reviewed examples in Appendix~\ref{app:errors} include both repairs and regressions. Recovering Ashtamudi and P.S. illustrates useful generalization, while lowercasing US and capitalizing pizza illustrate its limits. These examples illustrate the repairs and regressions summarized by the dev diagnostics.
+
+\section{Discussion and Limitations}
+\noindent\textbf{RQ1: Does context help?}
+Moving from A to B increases test macro-F1 from 0.4990 to 0.5175. Neighboring tokens add useful information beyond current-word identity, position, and length, although the independent classifier cannot enforce consistency across a whole name or document.
+
+\noindent\textbf{RQ2: What do characters add?}
+Moving from B to C raises test macro-F1 to 0.5823 and unseen exact accuracy by 8.78 points. The dev analysis locates a substantial gain on noninitial proper nouns, together with more unnecessary capitalization of ordinary nouns and adjectives. Affixes approach full C, and the regularization grid retains the original setting as its best macro-F1 choice. The CRF improves exact and unseen accuracy but not macro-F1, illustrating why the metric must match the research objective. None of these models solves arbitrary internal capitalization with the shared dictionary decoder.
+
+\noindent\textbf{RQ3: Does matching genre help?}
+Equal-budget results depend on the target: email, newsgroup, and weblog consistently favor in-genre training; answers favors the other sources; reviews shows little separation. In-genre coverage is better on every target, so coverage alone does not explain the ranking. Email's repeated time markers and business abbreviations provide a concrete linguistic account of part of its source advantage.
+
+The results concern observed casing in one treebank with gold tokenization and sentence boundaries; the demo uses a simpler tokenizer. Later comparisons are exploratory dev analyses after test exposure. PROPN-based diagnostics identify corpus-tagged subsets, while separating the effects of features, label composition, and training source requires further controls.
+
+\section{Future Work and Conclusion}
+The clearest modeling priority is a decoder that can generate unseen internal capitals, including names, filenames, and addresses. Character-level output models and pretrained contextual models provide relevant directions \citep{susanto2016,sunkara2020}. A broader sequence-model comparison could also vary CRF observations and regularization. To separate source explanations, future experiments should match lexical coverage or label composition in addition to the number of supervised tokens. New independently reserved data would allow confirmatory evaluation of these choices.
+
+The original C model achieves 91.50\% test exact accuracy and 0.5823 macro-F1. Its gains are concentrated in useful but uneven generalization: better recovery of names and unseen words, alongside unnecessary capitals on ordinary words and weak mixed-case reconstruction. The genre experiments show that more relevant-looking training text is not uniformly better; the recurring language and document conventions within each source help determine which casing distinctions transfer.
+
+\section*{Data, Code, and Demonstration}
+Code, corpus attribution, hashes, and aggregate experiment records are available at \url{https://github.com/Selina288/lightweight-truecasing-}. The local demo accepts text, selects an available model, preserves punctuation and spacing, and highlights case changes. Its displayed scores are saved dev results, not accuracy estimates for typed text. Implementation and verification details appear in Appendix~\ref{app:implementation}.
+
+\Needspace{25\baselineskip}
+\begin{samepage}
+\section*{Author Contributions}
+\textbf{Selina Yao} contributed approximately 50\% of the overall project work. She implemented preprocessing and baselines, ran and verified the CRF and regularization experiments, and integrated the character-feature and genre comparisons. She analyzed linguistic errors and email-specific casing patterns, maintained the GitHub repository, developed the web demo, and drafted the paper.
+
+\textbf{Jessie Zhang} supported the casing-category definitions and linguistic edge-case review. She assisted with literature review and development-set error analysis, including reviewing selected examples.
+
+\textbf{Adrian Berkmans} assisted with the contextual classifier and character-feature implementation. He supported model-output checks, unseen-word analysis, and documentation of the modeling approach.
+\end{samepage}
+
+\begin{thebibliography}{11}
+\small
+\bibitem[Chelba and Acero(2004)]{chelba2004}
+Ciprian Chelba and Alex Acero. 2004.
+Adaptation of Maximum Entropy Capitalizer: Little Data Can Help a Lot.
+In \emph{Proceedings of EMNLP 2004}, pages 285--292.
+\url{https://aclanthology.org/W04-3237/}.
+
+\bibitem[Grishina et~al.(2020)]{grishina2020}
+Yulia Grishina, Thomas Gueudre, and Ralf Winkler. 2020.
+Truecasing German user-generated conversational text.
+In \emph{Proceedings of the Sixth Workshop on Noisy User-generated Text}, pages 143--148.
+\url{https://aclanthology.org/2020.wnut-1.19/}.
+
+\bibitem[Lita et~al.(2003)]{lita2003}
+Lucian Vlad Lita, Abe Ittycheriah, Salim Roukos, and Nanda Kambhatla. 2003.
+tRuEcasIng.
+In \emph{Proceedings of ACL 2003}, pages 152--159.
+\url{https://aclanthology.org/P03-1020/}.
+
+\bibitem[Mayhew et~al.(2019)]{mayhew2019}
+Stephen Mayhew, Tatiana Tsygankova, and Dan Roth. 2019.
+ner and pos when nothing is capitalized.
+In \emph{Proceedings of EMNLP-IJCNLP 2019}, pages 6256--6261.
+\url{https://aclanthology.org/D19-1650/}.
+
+\bibitem[CRFsuite Developers(n.d.)]{crfsuite}
+CRFsuite Developers.
+\emph{CRFsuite: A Fast Implementation of Conditional Random Fields}.
+Software, accessed December 6, 2026.
+\url{https://github.com/chokkan/crfsuite}.
+
+\bibitem[Moses Developers(2026)]{mosestruecaser}
+Moses Developers. 2026.
+Moses Support Tools: Truecaser and Detruecaser.
+Software and online documentation. Accessed November 20, 2026.
+Unmodified scripts from \texttt{moses-smt/mosesdecoder}; exact Git blob identifiers are recorded with the experiment.
+\url{https://www2.statmt.org/moses/?n=Moses.SupportTools}.
+
+\bibitem[Silveira et~al.(2014)]{silveira2014}
+Natalia Silveira, Timothy Dozat, Marie-Catherine de Marneffe, Samuel R. Bowman, Miriam Connor, John Bauer, and Chris Manning. 2014.
+A Gold Standard Dependency Corpus for English.
+In \emph{Proceedings of LREC 2014}, pages 2897--2904.
+\url{https://aclanthology.org/L14-1067/}.
+
+\bibitem[Sunkara et~al.(2020)]{sunkara2020}
+Monica Sunkara, Srikanth Ronanki, Kalpit Dixit, Sravan Bodapati, and Katrin Kirchhoff. 2020.
+Robust Prediction of Punctuation and Truecasing for Medical ASR.
+In \emph{Proceedings of the First Workshop on Natural Language Processing for Medical Conversations}, pages 53--62.
+\url{https://aclanthology.org/2020.nlpmc-1.8/}.
+
+\bibitem[Susanto et~al.(2016)]{susanto2016}
+Raymond Hendy Susanto, Hai Leong Chieu, and Wei Lu. 2016.
+Learning to Capitalize with Character-Level Recurrent Neural Networks: An Empirical Study.
+In \emph{Proceedings of EMNLP 2016}, pages 2090--2095.
+\url{https://aclanthology.org/D16-1225/}.
+
+\bibitem[Universal Dependencies English EWT contributors(n.d.)]{udewt}
+Universal Dependencies English EWT contributors.
+\emph{UD English Web Treebank}.
+Version 2.18 identified by the downloaded snapshot README; CC BY-SA 4.0.
+\url{https://github.com/UniversalDependencies/UD_English-EWT}.
+
+\bibitem[Wang et~al.(2006)]{wang2006}
+Wei Wang, Kevin Knight, and Daniel Marcu. 2006.
+Capitalizing Machine Translation.
+In \emph{Proceedings of HLT-NAACL 2006}, pages 1--8.
+\url{https://aclanthology.org/N06-1001/}.
+\end{thebibliography}
+
+\clearpage
+\appendix
+\numberwithin{table}{section}
+\section{Additional Quantitative Results}\label{app:additional}
+Table~\ref{tab:original-dev} records the original development comparison used to select C before final testing. It is distinct from the subsequent exploratory family comparison.
+
+\begin{table}[H]
+\centering\small
+\caption{Original all-genre dev results on case-bearing tokens.}
+\label{tab:original-dev}
+\begin{tabularx}{\columnwidth}{@{}Yrr@{}}
+\toprule
+System & Exact accuracy & Macro-F1\\
+\midrule
+All lowercase & 81.35\% & 0.2243\\
+Sentence initial & 87.65\% & 0.3763\\
+Most frequent form & 86.00\% & 0.4554\\
+A: lexical & 90.90\% & 0.4892\\
+B: context & 91.43\% & 0.5245\\
+C: context + chars & 92.26\% & 0.5688\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Table~\ref{tab:genre-b} complements C's test results in Table~\ref{tab:genre}. Rows share target evaluation tokens, but original source conditions differ in training quantity.
+
+\begin{table}[H]
+\centering\small
+\caption{B test macro-F1 under the original training-source conditions.}
+\label{tab:genre-b}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrrr@{}}
+\toprule
+Target & All & In & Held-out\\
+\midrule
+answers & 0.4958 & 0.4217 & 0.4543\\
+email & 0.5171 & 0.5062 & 0.4403\\
+newsgroup & 0.5483 & 0.5017 & 0.4563\\
+reviews & 0.4617 & 0.4398 & 0.4538\\
+weblog & 0.5467 & 0.5087 & 0.4690\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\section{Reviewed Examples and Diagnostic Counts}\label{app:errors}
+The eight examples in Table~\ref{tab:examples} were reviewed and confirmed by the team. Original context casing is displayed for interpretation only; model inputs are lowercase. Team review does not establish independent annotation agreement. Eleven additional retained worksheet examples remain unconfirmed and are not used as confirmed interpretations here.
+
+\begin{table*}[t]
+\centering\small
+\caption{Eight reviewed dev examples. ALL denotes all-genre training and HOLD denotes held-out training. Brackets identify the target.}
+\label{tab:examples}
+\begin{tabularx}{\textwidth}{@{}llllY@{}}
+\toprule
+Condition & Gold & B & C & Context and observation\\
+\midrule
+ALL & Ashtamudi & ashtamudi & Ashtamudi & [Ashtamudi] Lake: unseen place name recovered\\
+ALL & P.S. & P.s. & P.S. & [P.S.] I am moving back: abbreviation recovered\\
+ALL & canon & canon & Canon & Canon sx40 or [canon] s100: observed casing mismatch\\
+ALL & AMAZING & amazing & amazing & an [AMAZING] JOB: expressive capitals missed\\
+ALL & US & US & us & all the [US] wants: country abbreviation lowercased\\
+HOLD & Will & Will & will & [Will] be a repeat customer: initial capital missed\\
+HOLD & pizza & pizza & Pizza & other than [pizza] from chicago: common noun overcapitalized\\
+ALL & NiMo & nimo & Nimo & at [NiMo] regarding their RFP: internal capital missed\\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+Table~\ref{tab:diagnostics} reports observable flags among exact-form errors. Flags overlap, and held-out counts pool five target models. They describe a tradeoff rather than exhaustive or mutually exclusive error causes.
+
+\begin{table*}[!t]
+\centering\footnotesize
+\caption{Dev error flags. ALL/HOLD denote all-genre/held-out training. Counts overlap.}
+\label{tab:diagnostics}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrrrr@{}}
+\toprule
+& \multicolumn{2}{c}{ALL} & \multicolumn{2}{c}{HOLD}\\
+Flag & B & C & B & C\\
+\midrule
+Undercapitalized & 1,349 & 1,036 & 1,579 & 1,191\\
+Overcapitalized & 441 & 553 & 431 & 567\\
+Unseen in training & 591 & 470 & 839 & 676\\
+\bottomrule
+\end{tabular*}
+\end{table*}
+
+\section{Implementation and Verification}\label{app:implementation}
+All-genre fitting uses 176,883 case-bearing targets. Target-only training counts are answers 38,289; email 38,931; newsgroup 29,539; reviews 39,554; and weblog 30,570. Each original held-out pool is full train minus its target. A/B/C have 15,570/43,800/95,669 features and converge in 61/64/82 iterations in the all-genre records. The equal-budget follow-up uses 20,000 supervised anchors per fit.
+
+Overall and external comparisons define unseen words by full-train vocabulary. Three-condition subgroup reports share target-training vocabulary, while an earlier paired all/held-out report shares source-training vocabulary. These separately labeled subsets must not be merged; the overall genre tables compare identical target tokens.
+
+Recorded software is Python 3.14.0 and scikit-learn 1.9.1. Original records contain 37 passing automated tests; three later Moses adapter tests also pass. Checks reproduce 138 prior dev rows and independently score 198 original test summary rows. The equal-budget audit reloads all 50 models and reproduces predictions and three overall metrics. These checks establish consistency with experiment records, not significance or identical retraining bytes in every environment.
+
+Moses receives complete train, but its default estimator ignores sentence-initial frequency evidence: recorded frequency mass is 166,177 over 15,065 types. Unmodified scripts are pinned by upstream Git blob IDs and distributed with their LGPL notices. \texttt{PERL\_HASH\_SEED=0} and \texttt{PERL\_PERTURB\_KEYS=0} make native tie behavior repeatable. Reversible escaping, one-time unescaping, and sentence/token checks preserve alignment. Independent retraining reproduces the model and both outputs; 48 historical dev groups are checked. The comparator is the support-tools truecaser/detruecaser, not the full statistical recaser.
+
+Processed data, token predictions, and weights remain in ignored local directories. Source, aggregate scores, raw-corpus inspection files, licenses, and reproduction instructions are distributed in the repository. The local demo does not save inputs and disables unavailable trained models.
+
+\paragraph{Retrospective evidence recovery.}
+The added analyses use repository snapshot \texttt{a3e126c}. Original local prediction artifacts were unavailable, so B, C, and the affix variant were refitted on train with the pinned Python/scikit-learn environment. Processed train/dev hashes and all historical grouped dev metrics and per-class scores match to $10^{-12}$; the paired error counts also match (360 repairs and 180 regressions). Bootstrap intervals use these recreated systems; matching aggregate scores does not establish identity with the unavailable original model bytes or token predictions. No test tokens were opened or rescored. The diagnostic script verifies all 50 historical selection hashes and label-count records before computing coverage. Aggregate outputs and verification metadata are provided with the analysis scripts.
+
+\paragraph{Additional dev checks.}
+The regularization sensitivity script checks convergence and independently reproduces metric values; its original-setting predictions match the recovered C outputs token for token. The final CRF model has four output labels and 16 transition parameters and reaches the L-BFGS stopping criterion at iteration 228. The initial 200-iteration fit hit its training limit and is retained only as an optimization diagnostic. All ten recreated equal-budget email fits reproduce the historical overall and per-class scores before their lexical breakdowns are used. Linguistic subsets are aligned to the original dev CoNLL-U integer-token IDs; gold UPOS is read only for diagnosis. Filename counts use mixed-case forms ending in common attachment extensions, while address-like counts require an @ sign. The analysis scripts generate the reported counts and verification records.
+
+\section{Equal-Budget Label and Class Diagnostics}\label{app:source-diagnostics}
+Tables~\ref{tab:source-details} and~\ref{tab:source-class-details} give mean training-anchor proportions and the corresponding saved dev class F1 scores across five samples. Label distance in the main text is $\frac{1}{2}\sum_{k\in\mathcal K}|p_{\mathrm{train}}(k)-p_{\mathrm{dev}}(k)|$. Target-dev tokens and class supports are fixed across each target's source conditions. These analyses describe the completed experiment and do not create an additional independent evaluation set.
+
+\begin{table}[H]
+\centering\footnotesize
+\caption{Mean training-anchor label percentages across five samples. I = in genre; O = other four genres. IU/AU/M denote initial uppercase, all uppercase, and mixed case.}
+\label{tab:source-details}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}llrrrr@{}}
+\toprule
+Target & Source & Lower & IU & AU & M\\
+\midrule
+answers & I & 88.28 & 10.66 & 0.97 & 0.10\\
+answers & O & 82.10 & 15.68 & 2.02 & 0.19\\
+email & I & 77.84 & 18.91 & 2.74 & 0.51\\
+email & O & 84.67 & 13.63 & 1.61 & 0.09\\
+newsgroup & I & 82.42 & 15.83 & 1.63 & 0.12\\
+newsgroup & O & 83.36 & 14.54 & 1.91 & 0.19\\
+reviews & I & 85.50 & 12.02 & 2.45 & 0.04\\
+reviews & O & 82.58 & 15.50 & 1.70 & 0.22\\
+weblog & I & 81.97 & 16.79 & 1.11 & 0.13\\
+weblog & O & 83.43 & 14.32 & 2.08 & 0.18\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\begin{table}[H]
+\centering\footnotesize
+\caption{Mean dev class F1 across the same five historical samples and fixed target-dev tokens. Abbreviations follow Table~\ref{tab:source-details}.}
+\label{tab:source-class-details}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}llrrrr@{}}
+\toprule
+Target & Source & Lower & IU & AU & M\\
+\midrule
+answers & I & 0.945 & 0.670 & 0.081 & 0.047\\
+answers & O & 0.945 & 0.694 & 0.172 & 0.025\\
+email & I & 0.944 & 0.772 & 0.578 & 0.034\\
+email & O & 0.935 & 0.712 & 0.138 & 0.000\\
+newsgroup & I & 0.940 & 0.713 & 0.442 & 0.000\\
+newsgroup & O & 0.938 & 0.691 & 0.231 & 0.000\\
+reviews & I & 0.950 & 0.771 & 0.032 & 0.000\\
+reviews & O & 0.948 & 0.769 & 0.027 & 0.000\\
+weblog & I & 0.964 & 0.813 & 0.635 & 0.000\\
+weblog & O & 0.951 & 0.729 & 0.441 & 0.000\\
+\bottomrule
+\end{tabular*}
+\end{table}
+\end{document}

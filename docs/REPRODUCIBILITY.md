@@ -1,116 +1,88 @@
-# Reproducing the project
+# Reproducing and inspecting the project
 
-## Choose the intended activity
+## What is available
 
-The public repository contains source, tests, aggregate results, metadata, a local web interface and qualitative review records. An inspection copy of original raw data is now in dataset/ with license and hashes; local raw/processed working files, token predictions and trained model weights remain ignored. Reading the published results needs no training. Running the trained demo from a fresh checkout requires local data and model generation. Reconstructing the exact final frozen run additionally requires byte-identical original artifacts.
+The repository contains the final paper, original corpus inspection copy, source, tests, aggregate results and software/data provenance. Model weights and token-level caches are local ignored artifacts. Inspecting the paper and result tables requires no training.
 
-Keep the original full experiment folder unchanged. Use a separate clone for new training. The commands below do not authorize model selection or tuning on the already seen test set.
+The original test-evaluated systems remain fixed. All later model and linguistic comparisons are retrospective train/dev work. Use a fresh checkout for reruns; do not replace the archived original model folder or alter historical manifests to accept regenerated weights.
 
-## Environment
+## Environment and checks
 
-The original run recorded Python 3.14.0 and scikit-learn 1.9.1. From a fresh repository root, confirm `python3 --version` identifies the intended interpreter, then run:
+Validated environment: Python 3.14.0, scikit-learn 1.9.1 and python-crfsuite 0.9.12. Perl is required for the external Moses scripts.
 
-```bash
-python3 -m venv .venv
+~~~bash
+python3.14 -m venv .venv
 source .venv/bin/activate
-python -m pip install -r requirements.txt
+python -m pip install -r requirements-followup.txt
 python -m unittest discover -s tests -v
 python src/verify_team_review.py
-```
+~~~
 
-The original run passed 27 tests. All 31 tests passed after cleanup, including four added checks for review consistency and missing/mismatched data. The default review check does not need data, models or scikit-learn. Other Python/platform combinations and a fresh dependency installation were not validated by the cleanup.
+Run commands from the repository root. The assembled repository passes 40 tests. Dependency versions on other Python/platform combinations have not been newly validated.
 
-## Obtain and identify the corpus
+## Corpus identity and train/dev preparation
 
-1. Visit the official [UD English EWT r2.18 release tree](https://github.com/UniversalDependencies/UD_English-EWT/tree/r2.18), or [its release tag page](https://github.com/UniversalDependencies/UD_English-EWT/tags). Download and extract the source archive. Do not assume the current master branch is the experiment version.
-2. Create `data/raw/UD_English-EWT/` inside the project. Place these files directly in it, without another nested release folder:
-   - `en_ewt-ud-train.conllu`
-   - `en_ewt-ud-dev.conllu`
-   - `en_ewt-ud-test.conllu`
-3. Retain the upstream README and LICENSE with your local copy. Corpus attribution and excerpt license text are also retained in the repository.
-4. Run:
+dataset/ contains the exact corpus files and SHA256SUMS.txt. Prefer this inspection copy over a moving upstream branch. The bundled README identifies version 2.18; the recorded file hashes identify the actual inputs.
 
-```bash
-python src/check_data.py
-python src/preprocess.py
-python src/check_data.py --processed
-```
+~~~bash
+python src/prepare_train_dev.py
+~~~
 
-[DATA_PROVENANCE.json](DATA_PROVENANCE.json) records SHA-256 hashes of the exact original local inputs and generated TSVs. The source README identifies v2.18, but the release archive was not freshly downloaded and compared during this cleanup. The hashes are the authority: on any mismatch, stop and resolve the data provenance before training. Do not replace the recorded hashes just to make another snapshot pass. The raw check reads file bytes for identity only; it does not inspect test predictions or compute test metrics. The preprocessing script preserves the official splits.
+This writes only train and dev working TSVs to data/processed/ and checks their hashes against the original ablation records. It does not open the test corpus. Expected all-token counts are 204,578 train and 25,148 dev; case-bearing counts are 176,883 and 21,668.
 
-Expected integer-token counts are train 204,578, dev 25,148 and test 25,094; scored cased-token counts are 176,883, 21,668 and 21,430. Counts alone cannot prove corpus identity.
+The older preprocess.py/check_data.py workflow remains available for the original three-split corpus conversion, but is unnecessary for the new dev-only follow-ups.
 
-## Generate demo models in a fresh checkout
+## Local real-model demo
 
-```bash
+~~~bash
 python src/ablation.py --output-dir results/reproduced/ablation
 python src/demo_server.py
-```
+~~~
 
-This fits A/B/C using train only, evaluates dev and writes weights to the ignored `models/ablation/` directory. New development tables go to `results/reproduced/ablation/`, preserving published tables. The web interface continues to display the published dev scores, so newly trained predictions must not be described as an exact reproduction until compared.
+The default model directory is local models/ablation/. Run these fitting commands only in a fresh checkout without archived model weights. Published result tables remain unchanged because the new tables use results/reproduced/ablation/.
 
-Open http://127.0.0.1:8765. Keep the terminal open; stop with Ctrl+C. Use `--port 8766` if needed. The UI needs its Python server; opening index.html directly is insufficient. No models are trained by the server. Missing trained choices are disabled; the lowercase and sentence-initial baselines remain available.
+Open http://127.0.0.1:8765. Use --port 8766 if needed. Keep the terminal running; Ctrl+C stops the server. Missing trained choices are disabled. The most-frequent-form option needs data/processed/tokens_train.tsv.
 
-## Reconstruct other development experiments
+Command-line example with the C model:
 
-The existing crossgenre and ingenre scripts read metadata from fixed `results/ablation/` and `results/crossgenre/` locations. Use another disposable fresh clone for the full historical sequence, because these commands replace intermediate dev tables there:
+~~~bash
+python src/truecase.py --model models/ablation/context_char.joblib "i visited new york on monday."
+~~~
 
-```bash
-python src/check_data.py
-python src/preprocess.py
-python src/check_data.py --processed
-python src/baselines.py
-python src/logreg.py
-python src/ablation.py
-python src/crossgenre.py
-python src/ingenre.py
-python src/error_analysis.py
-```
+## New dev follow-ups
 
-The preprocessing and data checks must already have matching local corpus files; run the environment setup first. This sequence trains the development models and generates local predictions. Do not run it over the archived full project. Keep new results separate and label them as reruns. Small numerical differences and serialized model-byte differences can occur across runs or platforms.
+Run in this order after installation. The first command prepares its own train/dev cache directly from dataset/:
 
-## Qualitative review
+~~~bash
+python src/evidence_followup.py
+python src/regularization_sensitivity.py
+python src/linguistic_diagnostics.py
+python src/email_casing_audit.py
+python src/crf_dev_comparison.py
+python src/external_moses.py
+~~~
 
-```bash
-python src/verify_team_review.py
-```
+- evidence_followup.py recovers B/C/affix predictions using original train and pinned parameters, checks all historical grouped and per-class dev metrics, computes 5,000 paired document-bootstrap replicates and verifies all 50 historical equal-budget selection hashes.
+- regularization_sensitivity.py fits the three LR settings, verifies convergence and checks that the original setting reproduces C's recovered token predictions.
+- linguistic_diagnostics.py aligns corpus UPOS and original dev IDs to the recovered predictions. POS is used only for diagnostic subsets. It also creates a pending 250-error review worksheet; no human semantic labels are inferred.
+- email_casing_audit.py recreates ten email fits and reproduces historical overall/per-class scores before reporting lexical breakdowns.
+- crf_dev_comparison.py fits the four-label sentence CRF. The final run reaches the L-BFGS stopping criterion at iteration 228. The earlier 200-step capped fit is retained only as an optimization diagnostic.
+- external_moses.py verifies the vendored script blob IDs, trains the default native model, applies ASR truecasing plus detruecasing, checks sentence/token alignment and independently scores reconstructed forms.
 
-This read-only check validates 19 unique retained examples, the eight selected original IDs, Yes/No flags, selection order, matching table fields and confirmation provenance. It cannot establish that humans performed the review; it checks the user's recorded report. If the original frozen train/dev files and original saved models are available:
+These scripts write dedicated result/cache/model folders and can replace their own rerun outputs. Keep the published tables in version control, and label reruns separately when comparing environments. They do not update original final_test results.
 
-```bash
-python src/verify_team_review.py --with-models
-```
+## Historical study and exact frozen reconstruction
 
-The optional check validates all 19 records against train/dev and frozen saved B/C predictions, without opening the test split. Newly trained joblib files can fail the historical hash check even when their scores are similar.
+Original development commands, manifests and source-condition protocols are preserved. The final evaluator requires byte-identical historical models and processed data; GitHub excludes those weights. Similar regenerated scores do not establish binary identity.
 
-`src/verify_review.py` is the restored historical verifier required by FINAL_FROZEN_MANIFEST.json. It assumes all 19 flags are No. Do not run it on the current confirmed table; use the current command above. Its original report is retained as `review_verification.json`, whose table hash refers to the pre-confirmation table. Confirmation updates are documented separately rather than rewriting historical audit records.
+Do not run final_evaluate.py just to view results, and do not modify FINAL_FROZEN_MANIFEST.json to make a new fit appear original. The published final run first reproduced 138 dev rows and independently checked 198 test summary rows.
 
-## Final test outputs and frozen checks
+The earlier character_ablation.py and size_matched_genre.py entry points require the complete historical local artifact package. Their published tables are inspectable without it. The new recovery/diagnostic entry points above work from the tracked corpus and aggregate records and distinguish score reproduction from historical byte identity.
 
-The existing `results/final_dev/` and `results/final_test/` are the completed evaluation, not empty output destinations. The final evaluator checks the original frozen manifest before evaluating and refuses to overwrite a completed run. It first replicated 138 dev rows; independent scoring checked 198 test summary rows.
+## Records and interpretation
 
-Do not run `final_evaluate.py` merely to view results. A GitHub-only checkout lacks frozen model/data artifacts. Newly trained models are not guaranteed to match original joblib SHA-256 values. An exact rerun requires all original frozen artifacts, preservation of the existing result folders elsewhere, dev replication before test, and an explicit rerun record. Do not edit the historical manifest to make new models look like the original run. Do not tune from test results.
+verification.json files record source and data hashes, convergence or alignment checks, and the evaluated split. New confidence intervals concern the recovered fixed dev systems, not test uncertainty. Equal-budget standard deviations measure variation across training subsamples.
 
-## Scope of this cleanup
+Eight selected original examples are recorded as team-confirmed; eleven retained original examples remain unconfirmed. The newer 250-error worksheet has blank semantic labels and is not part of that confirmation.
 
-The cleanup restores missing review files, records eight confirmed examples, provides provenance checks and clarifies documentation. It changes no frozen source file, trained model, gold token or quantitative score. Dependency installation, upstream archive identity and a fresh training reproduction are not claimed as newly verified. Paper, slides and actual individual contributions are outside this update.
-
-## Character-family analysis
-
-The new script src/character_ablation.py compares frozen B/C references with B+affixes and B+character-n-grams on dev only. It needs the complete original local experiment package, including every original artifact listed in FINAL_FROZEN_MANIFEST.json (not just two reference weights); it validates that manifest before and after running. A public GitHub checkout with newly regenerated weights is not guaranteed to satisfy those historical hashes.
-
-```bash
-python -m unittest discover -s tests -v
-python src/character_ablation.py
-```
-
-The completed results are already in results/character_ablation/. Do not rerun over them: the script refuses existing follow-up output, model or prediction directories. Original model weights are unchanged; new weights and predictions remain local. This follow-up adds three tests, for 34 total passing tests. Its report records that original test outcomes were known before design. It does not conduct size-matched genre training or run an external truecaser. See EVALUATION_COMPARISON.md for the paper-level metric audit.
-
-
-## Equal-budget genre follow-up
-
-The exploratory equal-budget follow-up is complete: 50 new C fits, exactly 20,000 supervised cased tokens per fit, five target genres, two source conditions and five training-subsample seeds. Solver seed and original C parameters stay fixed. It uses only train/dev, preserving original frozen artifacts and final test outputs. See [the full protocol](SIZE_MATCHED_GENRE_PROTOCOL.md) and [the results](../results/size_matched_genre/REPORT.md).
-
-From the complete original local project, `python src/size_matched_genre.py` runs the experiment and `python src/verify_size_matched_genre.py` audits it. Existing run directories are protected against overwrite. These commands require historical frozen artifacts; do not overwrite the original archived model directory with regenerated weights. The recorded run passed 37 tests and independently reloaded all 50 new models to reproduce dev predictions and three overall metrics per fit.
-
-The supervised count is matched, not document counts, word-type exposure, label priors or pooled-source diversity. Standard deviations are over overlapping training subsamples on fixed dev, not confidence intervals over unseen evaluation documents. The follow-up postdates original test exposure and does not establish new confirmatory test results.
+The original PDF remains the final report for the test study; new scripts and aggregate records support its explicitly exploratory follow-ups.

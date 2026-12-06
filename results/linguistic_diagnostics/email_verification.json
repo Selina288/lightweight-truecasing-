@@ -1,0 +1,14 @@
+{
+  "recreated_fits": 10,
+  "selection_hashes_verified": 10,
+  "historical_overall_and_perclass_scores_reproduced": true,
+  "test_tokens_opened": false,
+  "solver_parameters": {
+    "solver": "saga",
+    "C": 1.0,
+    "max_iter": 500,
+    "tol": 0.001,
+    "random_state": 42
+  },
+  "source_sha256": "4f21de4abed716a3a241a6641e14481ce3f7bca63be489e2d9a4686a423487e7"
+}

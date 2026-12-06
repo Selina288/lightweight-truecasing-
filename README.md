@@ -1,116 +1,138 @@
-# Lightweight Truecasing for Informal English
+# A Cross-Genre Evaluation of Lightweight Truecasing for Informal English
 
-A cross-genre study of restoring observed capitalization from lowercased UD English EWT tokens. We compare lexical memorization, local context and character features across five web genres.
+Restore observed capitalization from lowercase text, and study when local context, spelling features and training genre help.
 
-**Team:** Selina Yao, Jessie Zhang and Adrian Berkmans.
+**Authors:** Selina Yao, Jessie Zhang and Adrian Berkmans.
 
-## Current status
+- [Final paper (PDF)](paper/truecasing_final_paper.pdf) · [Self-contained LaTeX source](paper/main.tex)
+- [Dataset, attribution and checksums](dataset/) · [Actual contributions](docs/ACTUAL_CONTRIBUTIONS.md)
+- [Reproduction guide](docs/REPRODUCIBILITY.md) · [中文 Demo guide](DEMO_GUIDE_zh.md)
 
-Preprocessing, three baselines, three Logistic Regression variants, development feature comparisons, all-genre/in-genre-only/held-out-genre experiments, development error analysis, final frozen test evaluation and a local web demo are complete. The team has confirmed eight selected development examples; the other eleven retained examples remain unconfirmed. Confirmation is user-reported, not an inter-annotator agreement study.
+## Status and scope
 
-The original proposal and progress notes are retained in [the historical archive](docs/PROPOSAL_AND_PROGRESS_ARCHIVE.md). CRF and pretrained comparisons were proposed but were not implemented. Proposed responsibilities do not establish actual contributions.
+The original test evaluation is complete. Later **dev-only** follow-ups include character-family ablations, equal-budget genre comparisons, document-bootstrap intervals, a matched Moses pipeline, a regularization grid, a linear-chain CRF, and linguistic diagnostics. Original test models and scores are unchanged. Follow-ups were designed after the original test outcomes were known; their development scores are not new held-out test results.
 
-## Final official test results
+The target is the corpus's original casing, including informal inconsistencies. The models predict one casing category per token, then reconstruct its surface form. Character features are model inputs, not character-by-character output generation.
 
-Scores exclude tokens without cased letters. The primary metric is macro-F1 over four fixed casing classes, derived from reconstructed output forms; exact-form accuracy breaks exact ties. Gold is observed corpus spelling, not corrected edited-English casing.
+## Data and task
 
-| System | Exact-form accuracy | Four-class macro-F1 | Capitalization-required accuracy |
+UD English Web Treebank covers answers (Yahoo Answers), email, newsgroup, reviews and weblog. We preserve official train/dev/test partitions and gold token/sentence boundaries.
+
+| Split | Documents | Sentences | All tokens | Scored cased tokens |
+| --- | ---: | ---: | ---: | ---: |
+| Train | 540 | 12,544 | 204,578 | 176,883 |
+| Dev | 318 | 2,001 | 25,148 | 21,668 |
+| Test | 316 | 2,077 | 25,094 | 21,430 |
+
+Labels are lowercase, initial uppercase, all uppercase and mixed case. A one-letter capital such as I is initial uppercase. Uncased tokens remain as context but do not enter target scores. Corpus UPOS tags are used only for post-hoc linguistic subsets, never as classifier input features.
+
+## Original official test results
+
+Four-class macro-F1 is the primary score; exact-form accuracy measures full token reconstruction. Scores use the same 21,430 case-bearing test tokens.
+
+| System | Exact accuracy | Macro-F1 | Capitalization-required accuracy |
 | --- | ---: | ---: | ---: |
-| All lowercase | 80.25% | 0.2226 | 0.00% |
+| All lowercase / majority label | 80.25% | 0.2226 | 0.00% |
 | Sentence initial | 86.26% | 0.3695 | 37.33% |
 | Most frequent training form | 85.73% | 0.4905 | 38.46% |
-| A Lexical and position | 89.72% | 0.4990 | 59.15% |
-| B Context | 90.27% | 0.5175 | 63.29% |
-| C Context and characters | 91.50% | 0.5823 | 71.65% |
+| A: lexical and position | 89.72% | 0.4990 | 59.15% |
+| B: add neighboring tokens | 90.27% | 0.5175 | 63.29% |
+| C: add character features | **91.50%** | **0.5823** | **71.65%** |
 
-C was selected using development results before final testing. On the same 1,652 test tokens unseen in full training, C reaches 68.16% exact accuracy versus 59.38% for B. Differences are descriptive; no significance tests or confidence intervals were performed. See [the final report](results/final_test/REPORT.md), [all-system scores](results/final_test/all_systems_summary.tsv) and [genre conditions](results/final_test/genre_overview.tsv).
+On the common 1,652-token unseen test subset, C reaches 68.16% exact accuracy versus B's 59.38%. Capitalization-required accuracy uses a different population: the 4,233 gold tokens requiring capitals.
 
-The test scores above all use the same 21,430 cased tokens. Leaving everything lowercase already gives 80.25% exact accuracy; C improves this by 11.25 percentage points. Its 71.65% capitalization-required accuracy instead uses only the 4,233 gold tokens requiring capitals. These denominators must not be confused. Four-class macro-F1 gives each casing category equal weight, so the majority lowercase class does not dominate the ranking. C is a token classifier with character features, not a character-by-character generator.
+[Full test records](results/final_test/) · [Original development comparison](results/ablation/)
 
-## Character-feature analysis
+## Models and new development checks
 
-Two requested updates are complete: [a four-paper evaluation audit](docs/EVALUATION_COMPARISON.md), and [a character-family dev comparison](results/character_ablation/REPORT.md). The audit checks published protocols; it is not a matched external-system benchmark.
+A uses the lowercase word, sentence-initial indicator and length. B adds immediate lowercase neighbors. C adds prefixes/suffixes of lengths 1–4 and normalized binary character 2–4 grams. Learned features and mixed-case dictionaries use train only.
 
-| System | Dev exact accuracy | Dev macro-F1 | Unseen dev exact accuracy |
+The regularization grid varies the LR estimator's C parameter, distinct from the feature-set name C. The CRF uses the same local C observations and decoder, with four-label chains over cased tokens in each gold sentence.
+
+| Dev configuration | Exact accuracy | Macro-F1 | Unseen exact accuracy |
 | --- | ---: | ---: | ---: |
-| B: context | 91.43% | 0.5245 | 62.19% |
-| B + prefixes/suffixes | 92.26% | 0.5682 | 69.87% |
-| B + character n-grams | 92.33% | 0.5474 | 69.99% |
-| C: both families | 92.26% | 0.5688 | 69.93% |
+| LR, regularization C = 0.1 | 91.90% | 0.5383 | 68.59% |
+| LR, regularization C = 1 | 92.26% | **0.5688** | 69.93% |
+| LR, regularization C = 10 | 91.93% | 0.5570 | 70.38% |
+| CRF, one fixed configuration | **92.50%** | 0.5602 | **72.55%** |
 
-The new fits use train/dev only, after the original test results were known. B/C references reproduce their saved dev scores; no original model or final-test result changed. Affixes nearly match full C on macro-F1. N-grams alone have slightly higher exact accuracy but lower macro-F1; this does not replace C under the original ranking rule. The study is exploratory and single-seed, not a new confirmatory test or proof that an overlapping feature family is unnecessary. Independent metrics checked all four overall dev scores, both new fits converged, and all 34 tests pass. Size-matched genre training and an actual external-system run remain future work.
+All reported fits converge. The original LR setting has the highest macro-F1 in this grid. The CRF improves exact and unseen accuracy but not the primary score.
 
-## Models and evaluation
+[Regularization records](results/regularization_sensitivity/) · [CRF records](results/crf_dev/) · [Character-family results](results/character_ablation/)
 
-- A uses the current lowercase word, sentence-initial position and scaled length.
-- B adds the previous and next lowercase tokens within supplied sentence boundaries.
-- C adds prefixes/suffixes of lengths 1–4 and normalized binary character 2–4 grams.
-- All use Logistic Regression with SAGA, C=1, max_iter=500, tolerance=0.001 and seed=42. Feature mappings and mixed-case reconstruction dictionaries use training data only. No gold POS or pretrained embeddings are inputs.
-- B/C are evaluated under all-genre, target-genre-only and other-four-genre training. Training sizes differ; transfer gaps do not isolate a causal genre effect. Degradation is not universal.
+The paired, genre-stratified document bootstrap uses 5,000 dev replicates. The C−B macro-F1 difference is 0.0442, with 95% percentile interval [0.0199, 0.0737]. The C−affix difference is 0.0006, with interval [−0.0029, 0.0037]. These are dev intervals for recovered fixed systems, not test intervals.
 
-Labels are lowercase, initial_uppercase, all_uppercase and mixed_case; a single-letter capital such as I is initial_uppercase. Unseen mixed-case spelling cannot be generated by the lexical fallback. Official scoring uses corpus tokenization and sentence boundaries; the demo has a simpler tokenizer.
+[Bootstrap and source-diagnostic records](results/evidence_followup/)
 
-## Install and run
+## Linguistic findings
 
-The recorded environment uses Python 3.14.0 and [pinned requirements](requirements.txt). Other Python/platform combinations were not freshly validated by this cleanup. Run commands from the repository root.
+Exact-form error rates below use complete, explicitly defined dev populations. They overlap and must not be summed.
 
-```bash
-python3 --version
-python3 -m venv .venv
+| Population | Tokens | B error rate | C error rate |
+| --- | ---: | ---: | ---: |
+| First cased token in sentence | 1,979 | 16.02% | 15.66% |
+| Noninitial PROPN-tagged tokens | 1,595 | 52.29% | 38.75% |
+| Noninitial lowercase NOUN/ADJ | 5,166 | 1.63% | 3.04% |
+| Gold all uppercase | 304 | 75.00% | 64.14% |
+| Gold mixed case | 66 | 100.00% | 96.97% |
+
+C helps recognize names but also introduces capitals on ordinary words. Of the 220 net fewer PROPN errors, 216 occur away from sentence openings. Mixed-case recovery remains weak with the shared dictionary decoder.
+
+At equal 20,000-token supervised budgets, in-genre training consistently wins for email, newsgroup and weblog; answers favors the other four genres, while reviews shows little separation. Coverage alone does not explain the ranking.
+
+Email provides a concrete breakdown: in-genre models recover an average of 17.4 of 18 AM/PM tokens, versus 5.0 for other-genre models; other uppercase forms improve from 2.6 to 20.2 correct out of 69. Mixed-case email filenames and addresses remain difficult.
+
+[Linguistic counts and email replication](results/linguistic_diagnostics/) · [Equal-budget study](results/size_matched_genre/)
+
+Eight selected contextual examples are team-confirmed. The separate [250-error worksheet](docs/stratified_250_error_review.tsv) is **pending semantic review**; it is not an independently annotated frequency study or 250 confirmed examples.
+
+## Executed external comparison
+
+The unmodified Moses support-tools truecaser/detruecaser is trained on the same EWT train data, applied in ASR mode, then detruecased. On dev it reaches **91.18% exact accuracy, 0.5228 macro-F1 and 58.99% unseen accuracy**, compared with C's 92.26%, 0.5688 and 69.93%.
+
+The adapter preserves token alignment through reversible escaping. The three upstream Perl scripts and LGPL license are included, with Git blob pins. A fresh verification reproduced the paper's reported scores. This is not the full Moses statistical recaser or a ranking against current neural systems.
+
+[Moses results](results/external_moses/) · [Upstream scripts and notices](third_party/moses/)
+
+## Install, test and run the demo
+
+Use a **fresh checkout** with Python 3.14.0, scikit-learn 1.9.1 and python-crfsuite 0.9.12. The checked requirements are in the original requirements.txt plus the follow-up file. Perl is needed only for Moses.
+
+~~~bash
+python3.14 -m venv .venv
 source .venv/bin/activate
-python -m pip install -r requirements.txt
+python -m pip install -r requirements-followup.txt
 python -m unittest discover -s tests -v
 python src/verify_team_review.py
-```
+~~~
 
-The recorded research run passed 27 tests. The cleanup passed 31 tests (27 original plus four repository-record checks); the character-family analysis adds three family/split checks, with all 34 passing. The equal-budget genre follow-up adds three sampling/context/aggregation tests; all 37 now pass. The review command checks the current 8/11 split using tracked files only. See [the cleanup verification](docs/REPOSITORY_CLEANUP_CHECK.json).
+The assembled project passes **40 tests**, including three Moses adapter/native-pipeline checks. The current qualitative-review command validates recorded confirmation flags, not the fact of human review itself.
 
-### Data and real-model demo
+To fit local demo models without altering the published result tables:
 
-The exact original corpus is now available for inspection in [dataset/](https://github.com/Selina288/lightweight-truecasing-/tree/main/dataset), with source attribution and license. Processed data, local data/raw copies, predictions and model weights remain excluded from Git. Follow [the reproducibility guide](docs/REPRODUCIBILITY.md) to place and check the corpus. The saved source README identifies v2.18; the exact file hashes identify the experiment inputs, rather than upstream's moving master branch.
-
-After placing the three matching files under `data/raw/UD_English-EWT/`, run the following in a separate fresh checkout. Training creates local demo models; do not train over the original frozen model directory.
-
-```bash
-python src/check_data.py
-python src/preprocess.py
-python src/check_data.py --processed
+~~~bash
+python src/prepare_train_dev.py
 python src/ablation.py --output-dir results/reproduced/ablation
 python src/demo_server.py
-```
+~~~
 
-Open http://127.0.0.1:8765 and keep the terminal running; stop with Ctrl+C. Without data/models, the server still provides the two data-free baselines and disables unavailable choices. See [the Chinese demo guide](DEMO_GUIDE_zh.md).
+Open http://127.0.0.1:8765 while the server is running. Stop with Ctrl+C. Models are loaded locally; missing trained choices are disabled. The UI displays saved dev scores, not accuracy estimates for typed text. Do not open web/index.html directly.
 
-## Results and review records
+For the new research follow-ups, see [the reproduction guide](docs/REPRODUCIBILITY.md). No rerun of final_evaluate.py is needed to inspect published test results.
 
-| Location | Contents |
+## Repository map
+
+| Folder | Contents |
 | --- | --- |
-| `results/preprocessing/` | Dataset summary and train/dev label distributions |
-| `results/baselines/`, `results/logreg/`, `results/ablation/` | Earlier development comparisons |
-| `results/crossgenre/`, `results/ingenre/` | Restricted-training development experiments |
-| `results/size_matched_genre/` | Exploratory equal-budget C comparison: 20,000 supervised tokens, five subsamples per condition/target |
-| `results/error_analysis/` | Error counts, 19 retained examples and eight selected examples |
-| `results/final_dev/` | Unified development replication |
-| `results/final_test/` | Six-system final scores and three genre conditions |
-| `docs/FINAL_FROZEN_MANIFEST.json` | Historical frozen code/data/model hashes |
+| paper/ | Final PDF and complete self-contained LaTeX source |
+| dataset/ | Original CoNLL-U files, source attribution, license and SHA-256 sums |
+| src/ | Preprocessing, models, scoring, diagnostics and local server |
+| results/ | Aggregate scores, experiment reports and verification metadata |
+| tests/ | Automated checks |
+| web/ | HTML, CSS and JavaScript for the local demo |
+| third_party/moses/ | Unmodified external Perl scripts, license and source pins |
+| docs/ | Reproduction guide, actual contributions, protocols and review records |
 
-The saved evaluator records show replication of 138 prior dev rows and independent checking of 198 test summary rows. These describe the research run, not new experiments performed by this cleanup. Final outputs already exist: do not rerun `final_evaluate.py` just to view them. It checks historical artifact hashes and refuses to overwrite completed runs; newly trained joblib files may not match those hashes. See the reproducibility guide.
+Processed tokens, per-token prediction caches, model weights and virtual environments stay in ignored local directories. Original frozen manifests and historical protocol records are retained; [the current status](docs/FINAL_EXECUTION_STATUS.md) distinguishes them from later work.
 
-For current review status use [TEAM_REVIEW_STATUS.md](docs/TEAM_REVIEW_STATUS.md), [selected examples](results/error_analysis/PAPER_EXAMPLES.md) and [paper_examples.tsv](results/error_analysis/paper_examples.tsv). Original IDs 1, 5, 2, 8, 12, 14, 15 and 19 are confirmed; eleven remain No. Historical metadata retains its original pending state.
-
-`src/verify_review.py` is restored byte-for-byte to its frozen historical version. It assumes all examples are unconfirmed and is not the current command. Use `python src/verify_team_review.py`, optionally with `--with-models` to check local train/dev records and saved predictions too. Neither check creates human confirmation.
-
-## Limitations and attribution
-
-Character features improve overall and unseen-word scores, but some predictions and metrics regress. Rare uppercase and mixed-case forms remain difficult. Informal gold may be inconsistent or expressive. Selected examples are illustrative, not a random sample. Development informed feature design; no test-driven retuning, downstream benefit, state-of-the-art result, sequence model or pretrained comparison is claimed.
-
-The demo runs locally, preserves punctuation/spacing and highlights case changes. Its displayed metrics are saved **dev** results, not accuracy on a typed sentence. It is not a public deployment.
-
-Data originate from [Universal Dependencies English EWT](https://github.com/UniversalDependencies/UD_English-EWT). Corpus-derived excerpts retain CC BY-SA 4.0 terms; see [the retained data license](results/error_analysis/DATA_LICENSE.txt). Contexts are shortened with target brackets added. Prior-work references remain in the historical archive.
-
-
-## Equal-budget genre follow-up
-
-A new exploratory **dev-only** comparison controls the supervised cased-token budget at 20,000 in each condition. Fifty converged C fits compare target-only vs pooled other-four-genres training over five sampling seeds, with original classifier parameters unchanged. In-genre mean macro-F1 is higher for email (0.5820 vs 0.4464), newsgroup (0.5237 vs 0.4652) and weblog (0.6032 vs 0.5302); answers reverses the direction (0.4359 vs 0.4591), while reviews differs little (0.4380 vs 0.4362). All five paired differences share the reported direction for the first four targets, but not reviews. These are descriptive results, not significance tests.
-
-This matches labeled-token counts, not vocabulary, class priors, document counts, lowercase context exposure or source diversity. It does not establish an isolated causal genre effect. Original final test results and model selection remain unchanged; no new test tokens were read. See [the protocol](docs/SIZE_MATCHED_GENRE_PROTOCOL.md), [English report](results/size_matched_genre/REPORT.md) and [中文说明](results/size_matched_genre/REPORT_zh.md). Reproduction from the complete original local project: `python src/size_matched_genre.py`, then `python src/verify_size_matched_genre.py`; existing runs are protected against overwrite. This follow-up postdates original test exposure.
+Data originate from [UD English EWT](https://github.com/UniversalDependencies/UD_English-EWT). Corpus-derived excerpts retain CC BY-SA 4.0 terms; see dataset/LICENSE.txt and docs/CORPUS_EXCERPT_LICENSE.txt.

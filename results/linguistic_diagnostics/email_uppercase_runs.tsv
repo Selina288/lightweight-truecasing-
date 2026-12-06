@@ -1,0 +1,11 @@
+condition	sampling_seed	uppercase_tokens	ampm_tokens	other_upper_tokens	uppercase_correct	ampm_correct	other_upper_correct	uppercase_precision
+in_genre	11	87	18	69	40	17	23	0.9523809523809523
+in_genre	22	87	18	69	40	17	23	0.8333333333333334
+in_genre	33	87	18	69	35	18	17	0.8974358974358975
+in_genre	44	87	18	69	33	17	16	0.8461538461538461
+in_genre	55	87	18	69	40	18	22	0.851063829787234
+other_genres	11	87	18	69	0	0	0	0.0
+other_genres	22	87	18	69	2	0	2	0.2
+other_genres	33	87	18	69	13	9	4	0.5909090909090909
+other_genres	44	87	18	69	12	8	4	0.48
+other_genres	55	87	18	69	11	8	3	0.4583333333333333

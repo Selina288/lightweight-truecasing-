@@ -1,0 +1,4 @@
+The paired document-bootstrap and source-diagnostic records are in results/evidence_followup/.
+B/C/affix train-only fits reproduce historical grouped and per-class dev scores and the 360/180 repair/regression counts.
+Original binary models and token-level outputs were unavailable for byte-identity verification; the recovered outputs support the explicitly retrospective dev intervals.
+The code never evaluates test. See REPRODUCIBILITY.md and the final paper for the complete protocol.

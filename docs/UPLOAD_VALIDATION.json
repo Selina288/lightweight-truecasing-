@@ -1,0 +1,26 @@
+{
+  "date": "2026-12-06",
+  "base_commit": "a3e126c4d6942c29c61cfa7918257e525bf1aed6",
+  "method": "Extract original public snapshot, merge exactly this update, validate from repository root.",
+  "tests_run": 40,
+  "tests_passed": 40,
+  "team_review_records_checked": true,
+  "original_train_dev_working_hashes_matched": true,
+  "original_ablation_dev_scores_reproduced": true,
+  "models_available": [
+    "context_char",
+    "context",
+    "most_frequent_case",
+    "sentence_initial",
+    "all_lowercase"
+  ],
+  "demo_input": "i visited new york on monday.",
+  "demo_output": "I visited New York on Monday.",
+  "new_readme_local_links_valid": true,
+  "update_file_hashes_valid": true,
+  "original_frozen_files_not_replaced": true,
+  "model_weights_not_in_package": true,
+  "paper_matches_user_final_desktop_pdf": true,
+  "external_moses_reported_dev_scores_reproduced": true,
+  "remote_github_changed": false
+}

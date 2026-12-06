@@ -1,0 +1,28 @@
+{
+  "status": "completed",
+  "split": "dev",
+  "test_tokens_opened": false,
+  "retrospective": true,
+  "verification_date": "2026-12-06",
+  "historical_paper_scores_reproduced_at_reported_precision": true,
+  "scripts_git_blobs": {
+    "train-truecaser.perl": "94ddbf2fa7d1002384a5d93906adbd8672046547",
+    "truecase.perl": "cdff621ae9e1da47d6919cba9736b1a30d18d61f",
+    "detruecase.perl": "66ca24fa2270c7b972054bdf9c3e317e591ea747"
+  },
+  "escaping": "Reversible XML/markup/factor escaping; html.unescape once after native decoding.",
+  "perl_environment": {
+    "PERL_HASH_SEED": "0",
+    "PERL_PERTURB_KEYS": "0"
+  },
+  "token_alignment_verified": true,
+  "independent_metrics_verified": true,
+  "data_sha256": {
+    "en_ewt-ud-train.conllu": "d68e06122a702464c613076523d56740f047e5bbe89dd90ec32737e04d952143",
+    "en_ewt-ud-dev.conllu": "39239e0a60db3ae68f4b7036189f11b6692741d10ff8240dd91f74f2760d90f8"
+  },
+  "model_sha256": "701815a76b2fbfb1d53c64bc6cdadb345fa12606a653f3182a29123b829f4232",
+  "source_sha256": "df92732d2991bf8c1d0af117a4e52187b0319b0ecaa4179c4d7011281ec3e3bd",
+  "scope": "Support-tools truecaser/detruecaser, not the full statistical recaser.",
+  "evaluation_policy": "Pipeline fixed to default training, --asr truecasing, then official detruecasing."
+}

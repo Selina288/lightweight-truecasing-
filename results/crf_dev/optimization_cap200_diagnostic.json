@@ -1,0 +1,60 @@
+{
+  "experiment": "Retrospective train/dev CRF follow-up after original test exposure",
+  "test_tokens_opened": false,
+  "original_models_and_test_results_unchanged": true,
+  "training_targets": 176883,
+  "training_sequences": 12470,
+  "feature_set": "Same C local observations; string feature values are categorical and numeric weights preserved.",
+  "sequence_policy": "One chain of cased targets per gold sentence. Uncased tokens omitted from label chain but kept as original neighboring input features.",
+  "decoder": "Same train-only mixed-case lexicon and lowercase fallback as LR.",
+  "algorithm": "lbfgs",
+  "parameters": {
+    "c1": 0.0,
+    "c2": 1.0,
+    "max_iterations": 200,
+    "feature.possible_transitions": true
+  },
+  "all_parameters": {
+    "feature.minfreq": 0.0,
+    "feature.possible_states": false,
+    "feature.possible_transitions": true,
+    "c1": 0.0,
+    "c2": 1.0,
+    "max_iterations": 200,
+    "num_memories": 6,
+    "epsilon": 1e-05,
+    "period": 10,
+    "delta": 1e-05,
+    "linesearch": "MoreThuente",
+    "max_linesearch": 20
+  },
+  "labels": [
+    "initial_uppercase",
+    "lowercase",
+    "all_uppercase",
+    "mixed_case"
+  ],
+  "transition_parameters": 16,
+  "optimizer_stopping_criterion_reported": false,
+  "iteration_limit_reached": true,
+  "iterations": 200,
+  "python_crfsuite": "0.9.12",
+  "elapsed_seconds": 16.595178842544556,
+  "model_sha256": "aa311ef9b8d6c7149237e3162b8d96b45bc20cc1fce7a7ca2fca77656ea57a51",
+  "source_sha256": "ea653a2c167118df6086b9028af697e2960222e12b7a1e67b56dd705248fd839",
+  "result": {
+    "cased_tokens": 21668,
+    "exact_accuracy": 0.9251892191249769,
+    "macro_f1": 0.560413740869367,
+    "capitalization_required_tokens": 4040,
+    "capitalization_required_accuracy": 0.7334158415841584
+  },
+  "unseen_result": {
+    "cased_tokens": 1563,
+    "exact_accuracy": 0.72552783109405,
+    "macro_f1": 0.4219645745566743,
+    "capitalization_required_tokens": 733,
+    "capitalization_required_accuracy": 0.5320600272851296
+  },
+  "comparison_limit": "One fixed CRF configuration, not a CRF hyperparameter search or a causal isolation of transition modeling."
+}

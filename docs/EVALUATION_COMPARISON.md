@@ -1,3 +1,13 @@
+# Current external-system comparison and protocol audit
+
+The matched-data Moses truecase/detruecase comparison is now complete. It reproduces the paper's dev scores: 91.18% exact accuracy and 0.5228 macro-F1, versus 92.26% and 0.5688 for C.
+
+See [executed results](../results/external_moses/REPORT.md), [runner](../src/external_moses.py) and [pinned upstream scripts](../third_party/moses/). Regularization and a fixed CRF configuration are also now evaluated on dev.
+
+The audit below is retained as a historical literature-protocol analysis. Statements there about unexecuted work describe its earlier date; the current status above and the main README take precedence.
+
+## Historical protocol-only audit
+
 # Evaluation protocol comparison
 
 This audit checks evaluation compatibility; it is not an external-system benchmark. We inspected the linked primary papers. None of the four audited studies reports this project's exact EWT split with the same four-class output-derived macro-F1 policy. Published scores therefore do not establish that our system is better or worse. This audit covers these four studies, not every truecasing publication.

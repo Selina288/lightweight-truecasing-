@@ -1,3 +1,20 @@
+# Current Execution Status — December 6, 2026
+
+- The final paper and self-contained source are in paper/.
+- Original train-only models and official test scores remain fixed.
+- Later dev-only studies include the character-family, equal-budget, Moses, regularization, CRF, bootstrap and linguistic analyses.
+- The public CRF result is from the converged 228-iteration fit; the earlier capped fit is only an optimization diagnostic.
+- The regularization grid retains the original setting as its highest macro-F1 configuration.
+- Ten recreated email fits reproduce historical overall and per-class scores.
+- The assembled project passes 40 tests.
+- Eight original selected examples remain team-confirmed; eleven original retained examples remain unconfirmed. The separate 250-error worksheet is pending semantic review.
+- Current actual contributions match the final paper in ACTUAL_CONTRIBUTIONS.md.
+- New code, aggregate tables and original corpus files are tracked; model weights and prediction caches remain local.
+
+## Historical final-evaluation execution record
+
+The following record describes the original evaluation stage. Later work does not change its test scores or historical manifests.
+
 > Current review status: the user reports team confirmation of eight selected development examples (IDs 1, 5, 2, 8, 12, 14, 15, 19); eleven remain unconfirmed. See TEAM_REVIEW_STATUS.md. Historical pending statements below describe the earlier execution stage. No models, gold labels or experiment scores changed.
 
 # Final Execution Status

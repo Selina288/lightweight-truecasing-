@@ -1,0 +1,8 @@
+Current technical entry points are documented in docs/REPRODUCIBILITY.md.
+All new experiments use train/dev after the original test study.
+Reported linguistic counts use complete, explicitly defined dev populations.
+Gold UPOS is diagnostic only, never a model input.
+The 250-error worksheet has no confirmed semantic labels and is not used to report human-category frequencies.
+The final CRF converged at 228 iterations; the 200-step fit is retained only as a training optimization diagnostic.
+Model weights and token-level predictions remain in ignored directories.
+Corpus excerpts retain the source's CC BY-SA 4.0 terms.

@@ -1,0 +1,20 @@
+{
+  "design": "Retrospective sensitivity check after original test exposure; no new confirmatory selection.",
+  "feature_set": "C/context_char",
+  "regularization_grid": [
+    0.1,
+    1.0,
+    10.0
+  ],
+  "solver_seed": 42,
+  "common_max_iter": 2000,
+  "tol": 0.001,
+  "original_C1_predictions_reproduced": true,
+  "test_tokens_opened": false,
+  "original_test_results_and_model_unchanged": true,
+  "vectorizer_fit": "original train only",
+  "all_converged": true,
+  "python": "3.14.0",
+  "sklearn": "1.9.1",
+  "source_sha256": "472ce9b2c8e6c84b956d968c8fb2ddf6a622e9091ff941a36f1b1e8a0e2d5356"
+}

@@ -1,0 +1,58 @@
+{
+  "repository_commit": "a3e126c4d6942c29c61cfa7918257e525bf1aed6",
+  "retrospective": true,
+  "test_data_opened": false,
+  "new_test_scores": false,
+  "prediction_recovery": "Train-only refits with pinned historical environment; all historical grouped dev metrics verified to 1e-12. Original binary-model identity cannot be checked.",
+  "bootstrap": {
+    "unit": "document",
+    "strata": "genre",
+    "paired": true,
+    "replicates": 5000,
+    "seed": 20261205,
+    "method": "percentile 95% CI",
+    "conditioning": "Fixed recreated models and observed genre-stratified dev documents; no training uncertainty or new confirmatory test claim."
+  },
+  "diagnostic_definition": "Unseen: target dev cased tokens whose lowercase form is absent from sampled supervised anchors. Neighbor context exposure is not counted as supervised vocabulary. Label distance: total variation between training-anchor and target-dev four-label proportions.",
+  "verified_models": [
+    {
+      "system": "context",
+      "all_historical_group_scores_match": true,
+      "cased_tokens": 21668,
+      "exact_accuracy": 0.9142975816872808,
+      "macro_f1": 0.5245370138895064,
+      "capitalization_required_tokens": 4040,
+      "capitalization_required_accuracy": 0.6495049504950495,
+      "predictions_sha256": "5b68dd0f5f42b141ad42bb166fc647441c504b62e0641cb0e9719da108d1c7b0"
+    },
+    {
+      "system": "context_char",
+      "all_historical_group_scores_match": true,
+      "cased_tokens": 21668,
+      "exact_accuracy": 0.9226047627838286,
+      "macro_f1": 0.5687631793949846,
+      "capitalization_required_tokens": 4040,
+      "capitalization_required_accuracy": 0.7217821782178218,
+      "predictions_sha256": "0ac76590c1080ddb30681bc79e9fc7937c67a7e5abd4ccd842e052da37b7e7ee"
+    },
+    {
+      "system": "context_affixes",
+      "all_historical_group_scores_match": true,
+      "cased_tokens": 21668,
+      "exact_accuracy": 0.9225586117777368,
+      "macro_f1": 0.5681950171069606,
+      "capitalization_required_tokens": 4040,
+      "capitalization_required_accuracy": 0.7185643564356435,
+      "predictions_sha256": "c0aea74a62ce4546a921186f29a8286ef1ea2be2fcf003c157f01fcef4ffbc6e"
+    }
+  ],
+  "selection_hashes_verified": 50,
+  "historical_per_class_scores_match": true,
+  "paired_error_counts": {
+    "repairs": 360,
+    "regressions": 180
+  },
+  "python": "3.14.0",
+  "sklearn": "1.9.1",
+  "source_sha256": "158b33c82eadb916bd8be2a815360808175d6ee9b29e8ace99b207265d44390c"
+}

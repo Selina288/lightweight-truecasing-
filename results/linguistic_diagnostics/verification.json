@@ -1,0 +1,31 @@
+{
+  "evaluation_split": "dev",
+  "test_tokens_opened": false,
+  "gold_UPOS_used_only_for_posthoc_diagnostics": true,
+  "subset_overlap": true,
+  "sentence_position": "First cased integer-ID token within each gold sentence, including after uncased punctuation.",
+  "noninitial_common_population": "Gold-lowercase, gold-UPOS NOUN or ADJ, not first cased token.",
+  "limits": "PROPN is a corpus POS tag, not an independently adjudicated named-entity or brand annotation. Uppercase is a form class, not a claim that all such tokens are acronyms or emphasis. Populations overlap; do not sum counts.",
+  "sample": {
+    "unit": "C exact-form error token",
+    "per_genre": 50,
+    "total": 250,
+    "seed": "linguistic-audit-20261206-{genre}",
+    "review_status": "Pending contextual/human review; no semantic-category counts inferred from these samples."
+  },
+  "source_sha256": "db42d31b6377dce8092d7ab470d9cf1a49ddcff3eb2df2dcaf964b1d3c8b5689",
+  "dev_conllu_sha256": "39239e0a60db3ae68f4b7036189f11b6692741d10ff8240dd91f74f2760d90f8",
+  "prediction_sha256": {
+    "context": "5b68dd0f5f42b141ad42bb166fc647441c504b62e0641cb0e9719da108d1c7b0",
+    "context_char": "0ac76590c1080ddb30681bc79e9fc7937c67a7e5abd4ccd842e052da37b7e7ee"
+  },
+  "email_mixed_forms": {
+    "total": 34,
+    "filename_tokens": 17,
+    "filename_C_errors": 17,
+    "address_tokens": 8,
+    "address_C_errors": 8,
+    "filename_rule": "Gold mixed-case form without @ ending in .pdf/.htm/.html/.xls/.doc/.txt, case insensitive.",
+    "address_rule": "Gold mixed-case form containing @; form-based proxy, not an email-address validation service."
+  }
+}
